@@ -6,19 +6,6 @@
 	<CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
 	<GamePath>/mnt/Games/SteamLibrary/steamapps/common/Casualties Unknown Demo</GamePath>
 </PropertyGroup>
-
-<ItemGroup Condition="'$(InterfaceOnly)' == 'true'">
-	<EmbeddedResource Include="assets/interface/*.png">
-		<LogicalName>$(RootNamespace).assets.%(Filename)</LogicalName>
-	</EmbeddedResource>
-</ItemGroup>
-
-<ItemGroup Condition="'$(InterfaceOnly)' != 'true'">
-	<EmbeddedResource Include="assets/*/*.png">
-		<LogicalName>$(RootNamespace).assets.%(Filename)</LogicalName>
-	</EmbeddedResource>
-</ItemGroup>
-
 <ItemGroup>
 	<PackageReference Include="BepInEx.Core" Version="5.4.21" />
 	<Reference Include="Assembly-CSharp">
@@ -43,6 +30,16 @@
 	</Reference>
 	<Reference Include="UnityEngine.UI">
 		<HintPath>$(GamePath)/CasualtiesUnknown_Data/Managed/UnityEngine.UI.dll</HintPath>
+		<Private>False</Private>
+		<ExcludeAssets>runtime</ExcludeAssets>
+	</Reference>
+	<Reference Include="UnityEngine.UIModule">
+		<HintPath>$(GamePath)/CasualtiesUnknown_Data/Managed/UnityEngine.UIModule.dll</HintPath>
+		<Private>False</Private>
+		<ExcludeAssets>runtime</ExcludeAssets>
+	</Reference>
+	<Reference Include="Unity.TextMeshPro">
+		<HintPath>$(GamePath)/CasualtiesUnknown_Data/Managed/Unity.TextMeshPro.dll</HintPath>
 		<Private>False</Private>
 		<ExcludeAssets>runtime</ExcludeAssets>
 	</Reference>
