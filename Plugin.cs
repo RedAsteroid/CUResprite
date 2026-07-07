@@ -24,6 +24,14 @@ namespace CUResprite
 		public static ConfigEntry<int> configImageIndex = null!;
 		public static ConfigEntry<int> configTextIndex = null!;
 
+		public static List<Color> textColors = new List<Color>();
+		public static List<Color> imageColors = new List<Color>();
+
+		public static int frameIndexMax = -1;
+		public static int screenIndexMax = -1;
+		public static int imageIndexMax = -1;
+		public static int textIndexMax = -1;
+
 		public static Assembly assembly = typeof(CURPlugin).Assembly;
 		public static string assetsPath = Path.Join(Path.GetDirectoryName(assembly.Location), "assets");
 		public static Dictionary<string, byte[]> sprites = new Dictionary<string, byte[]>();
@@ -39,6 +47,32 @@ namespace CUResprite
 			configScreenIndex = Config.Bind("General", "screenIndex", 0, "Health panel screen theme index");
 			configImageIndex = Config.Bind("General", "imageIndex", 0, "Health panel image theme index");
 			configTextIndex = Config.Bind("General", "textIndex", 0, "Health panel text theme index");
+
+			for (int i = 0; sprites.ContainsKey("computerFrame." + i) &&
+							sprites.ContainsKey("skillsFrame." + i) &&
+							sprites.ContainsKey("timeFrame." + i); i++) frameIndexMax += 1;
+
+			for (int i = 0; sprites.ContainsKey("computerScreen." + i) &&
+							sprites.ContainsKey("skillsScreen." + i) &&
+							sprites.ContainsKey("timeScreen." + i); i++) screenIndexMax += 1;
+
+			foreach (string line in File.ReadAllLines(Path.Join(assetsPath, "imageColors.txt")))
+			{
+				if (ColorUtility.TryParseHtmlString(line, out Color color))
+				{
+					imageColors.Add(color);
+					imageIndexMax += 1;
+				}
+			}
+
+			foreach (string line in File.ReadAllLines(Path.Join(assetsPath, "textColors.txt")))
+			{
+				if (ColorUtility.TryParseHtmlString(line, out Color color))
+				{
+					textColors.Add(color);
+					textIndexMax += 1;
+				}
+			}
 
 			Harmony harmony = new Harmony("moltenbasalt.curesprite");
 			harmony.PatchAll();
@@ -72,6 +106,27 @@ namespace CUResprite
 			float ppu = 100.0f / 3.0f;
 
 			return Sprite.Create(texture, textureRect, texturePivot, ppu);
+		}
+
+		public static void SwapImage(Image image, string fileName, bool destroy = true)
+		{
+			if (sprites.TryGetValue(fileName, out byte[] fileData))
+			{
+				Texture2D texture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+				texture.filterMode = FilterMode.Point;
+				texture.name = fileName;
+
+				ImageConversion.LoadImage(texture, fileData);
+
+				Rect textureRect = new Rect(0.0f, 0.0f, texture.width, texture.height);
+				Vector2 texturePivot = new Vector2(0.5f, 0.5f);
+
+				Sprite sprite = Sprite.Create(texture, textureRect, texturePivot, 100.0f / 3.0f);
+
+				if (destroy) GameObject.Destroy(image.sprite);
+				image.sprite = sprite;
+				image.SetNativeSize();
+			}
 		}
 
 		public static GameObject AttachBackground(Transform parent)
@@ -221,96 +276,41 @@ namespace CUResprite
 		static RawImage ecgImage = null!;
 		static Image modeToggleImage = null!;
 
-		private static Color[] textThemes =
-		{
-			new Color(0.34f, 0.87f, 0.52f),
-			new Color(0.87f, 0.4f, 0.34f),
-			new Color(0.87f, 0.6f, 0.34f),
-			new Color(0.56f, 0.87f, 0.34f),
-			new Color(0.34f, 0.87f, 0.71f),
-			new Color(0.34f, 0.82f, 0.87f),
-			new Color(0.26f, 0.58f, 0.87f),
-			new Color(0.67f, 0.42f, 0.88f),
-			new Color(0.9f, 0.54f, 0.93f),
-			new Color(0.9f, 1.0f, 1.0f),
-			new Color(0.61f, 0.7f, 0.76f),
-			new Color(0.24f, 0.47f, 0.51f),
-			new Color(0.61f, 0.37f, 0.24f),
-			new Color(0.78f, 0.87f, 0.53f)
-		};
-		private static Color[] imageThemes =
-		{
-			new Color(0.34f, 0.87f, 0.52f),
-			new Color(0.87f, 0.4f, 0.34f),
-			new Color(0.87f, 0.6f, 0.34f),
-			new Color(0.56f, 0.87f, 0.34f),
-			new Color(0.34f, 0.87f, 0.71f),
-			new Color(0.34f, 0.82f, 0.87f),
-			new Color(0.26f, 0.58f, 0.87f),
-			new Color(0.67f, 0.42f, 0.88f),
-			new Color(0.9f, 0.54f, 0.93f),
-			new Color(0.9f, 1.0f, 1.0f),
-			new Color(0.61f, 0.7f, 0.76f),
-			new Color(0.24f, 0.47f, 0.51f),
-			new Color(0.61f, 0.37f, 0.24f),
-			new Color(0.78f, 0.87f, 0.53f)
-		};
-
 		private static void ToggleFrame()
 		{
-			CURPlugin.configFrameIndex.Value = (CURPlugin.configFrameIndex.Value + 1) % 14;
-			SetScreenColor(CURPlugin.configFrameIndex.Value);
+			CURPlugin.configFrameIndex.Value = (CURPlugin.configFrameIndex.Value + 1) % (CURPlugin.frameIndexMax + 1);
+			SetFrameColor(CURPlugin.configFrameIndex.Value);
 		}
 
 		private static void ToggleScreen()
 		{
-			CURPlugin.configScreenIndex.Value = (CURPlugin.configScreenIndex.Value + 1) % 14;
-			SetFrameColor(CURPlugin.configScreenIndex.Value);
+			CURPlugin.configScreenIndex.Value = (CURPlugin.configScreenIndex.Value + 1) % (CURPlugin.screenIndexMax + 1);
+			SetScreenColor(CURPlugin.configScreenIndex.Value);
 		}
 
 		private static void ToggleText()
 		{
-			CURPlugin.configTextIndex.Value = (CURPlugin.configTextIndex.Value + 1) % 14;
-			SetTextColor(CURPlugin.configTextIndex.Value, texts, instance);
+			CURPlugin.configTextIndex.Value = (CURPlugin.configTextIndex.Value + 1) % (CURPlugin.textIndexMax + 1);
+			SetTextColor(CURPlugin.configTextIndex.Value);
 		}
 
 		private static void ToggleImage()
 		{
-			CURPlugin.configImageIndex.Value = (CURPlugin.configImageIndex.Value + 1) % 14;
-			SetImageColor(CURPlugin.configImageIndex.Value, images);
+			CURPlugin.configImageIndex.Value = (CURPlugin.configImageIndex.Value + 1) % (CURPlugin.imageIndexMax + 1);
+			SetImageColor(CURPlugin.configImageIndex.Value);
 		}
 
-		private static void SwapImage(Image image, string fileName)
+		private static void SetTextColor(int index)
 		{
-			if (CURPlugin.sprites.TryGetValue(fileName, out byte[] fileData))
-			{
-				Texture2D texture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-				texture.filterMode = FilterMode.Point;
-
-				ImageConversion.LoadImage(texture, fileData);
-
-				Rect textureRect = new Rect(0.0f, 0.0f, texture.width, texture.height);
-				Vector2 texturePivot = new Vector2(0.5f, 0.5f);
-
-				Sprite sprite = Sprite.Create(texture, textureRect, texturePivot, 100.0f / 3.0f);
-
-				GameObject.Destroy(image.sprite);
-				image.sprite = sprite;
-				image.SetNativeSize();
-			}
-		}
-
-		private static void SetTextColor(int index, TextMeshProUGUI[] texts, WoundView instance)
-		{
-			Color color = textThemes[index];
+			Color color = CURPlugin.textColors[index];
 
 			instance.normalTextColor = color.linear;
 			foreach (TextMeshProUGUI text in texts) text.color = color.linear;
 		}
 
-		private static void SetImageColor(int index, Image[] images)
+		private static void SetImageColor(int index)
 		{
-			Color color = imageThemes[index];
+			Color color = CURPlugin.imageColors[index];
 
 			ecgImage.color = color;
 			modeToggleImage.color = color;
@@ -322,46 +322,59 @@ namespace CUResprite
 
 		private static void SetFrameColor(int index)
 		{
-			SwapImage(computerFrame.GetComponent<Image>(), "computerFrame." + index);
-			SwapImage(skillsFrame.GetComponent<Image>(), "skillsFrame." + index);
-			SwapImage(timeFrame.GetComponent<Image>(), "timeFrame." + index);
+			CURPlugin.SwapImage(computerFrame.GetComponent<Image>(), "computerFrame." + index);
+			CURPlugin.SwapImage(skillsFrame.GetComponent<Image>(), "skillsFrame." + index);
+			CURPlugin.SwapImage(timeFrame.GetComponent<Image>(), "timeFrame." + index);
 		}
 
 		private static void SetScreenColor(int index)
 		{
-			SwapImage(computerScreen.GetComponent<Image>(), "computerScreen." + index);
-			SwapImage(skillsScreen.GetComponent<Image>(), "skillsScreen." + index);
-			SwapImage(timeScreen.GetComponent<Image>(), "timeScreen." + index);
+			CURPlugin.SwapImage(computerScreen.GetComponent<Image>(), "computerScreen." + index);
+			CURPlugin.SwapImage(skillsScreen.GetComponent<Image>(), "skillsScreen." + index);
+			CURPlugin.SwapImage(timeScreen.GetComponent<Image>(), "timeScreen." + index);
 		}
 
 		private static void Postfix(WoundView __instance)
 		{
-			// if there's no button user probably doesn't want themes
-			if (!CURPlugin.sprites.ContainsKey("button")) return;
-
 			instance = __instance;
-			woundView = GameObject.Find("WoundView");
+			woundView = Camera.main.transform.Find("Canvas/WoundView").gameObject;
 
-			computerStats = GameObject.Find("StatMenu");
-			computerEcg = GameObject.Find("StatMenu/ECG");
-			computerLimb = GameObject.Find("LimbView");
+			computerStats = woundView.transform.Find("StatMenu").gameObject;
+			computerEcg = woundView.transform.Find("StatMenu/ECG").gameObject;
+			computerLimb = woundView.transform.Find("LimbView").gameObject;
 
-			computerFrame = GameObject.Find("ComputerBack");
+			computerFrame = woundView.transform.Find("ComputerBack").gameObject;
 			computerScreen = CURPlugin.AttachBackground(computerFrame.transform);
 
-			skillsFrame = GameObject.Find("SkillsBack");
+			skillsFrame = woundView.transform.Find("SkillsBack").gameObject;
 			skillsScreen = CURPlugin.AttachBackground(skillsFrame.transform);
 
-			timeFrame = GameObject.Find("TimeBack");
+			timeFrame = woundView.transform.Find("TimeBack").gameObject;
 			timeScreen = CURPlugin.AttachBackground(timeFrame.transform);
 
-			modeToggle = GameObject.Find("ModeToggle");
+			modeToggle = woundView.transform.Find("ModeToggle").gameObject;
 			modeToggleImage = modeToggle.GetComponent<Image>();
 			modeToggleButton = modeToggle.GetComponent<Button>();
 
+			GameObject doll = woundView.transform.Find("Limbs").gameObject;
+			Image[] dollImages = doll.GetComponentsInChildren<Image>();
+
+			foreach (Image image in dollImages)
+			{
+				CURPlugin.SwapImage(image, image.mainTexture.name + "." + image.sprite.rect.width + "." + image.sprite.rect.height, false);
+				CURPlugin.SwapImage(image, image.mainTexture.name, false);
+			}
+
+			// return if there's not enough assets for health panel themes
+			if (!CURPlugin.sprites.ContainsKey("button") ||
+				CURPlugin.frameIndexMax < 0 ||
+				CURPlugin.screenIndexMax < 0 ||
+				CURPlugin.imageIndexMax < 0 ||
+				CURPlugin.textIndexMax < 0 ) return;
+
 			// extra .01 to prevent stretching at edges somehow
-			buttonFrame = CURPlugin.AttachButton(computerFrame.transform, "button", new Vector2(1.0f, 1.0f), new Vector2(1.0f, 1.0f), new Vector2(-60.0f, -65.01f), ToggleFrame);
-			buttonScreen = CURPlugin.AttachButton(computerFrame.transform, "button", new Vector2(1.0f, 1.0f), new Vector2(1.0f, 1.0f), new Vector2(-60.0f, -91.01f), ToggleScreen);
+			buttonFrame = CURPlugin.AttachButton(computerFrame.transform, "button", new Vector2(1.0f, 1.0f), new Vector2(1.0f, 1.0f), new Vector2(-60.0f, -65.01f), ToggleScreen);
+			buttonScreen = CURPlugin.AttachButton(computerFrame.transform, "button", new Vector2(1.0f, 1.0f), new Vector2(1.0f, 1.0f), new Vector2(-60.0f, -91.01f), ToggleFrame);
 			buttonImage = CURPlugin.AttachButton(computerFrame.transform, "button", new Vector2(1.0f, 1.0f), new Vector2(1.0f, 1.0f), new Vector2(-60.0f, -118.01f), ToggleImage);
 			buttonText = CURPlugin.AttachButton(computerFrame.transform, "button", new Vector2(1.0f, 1.0f), new Vector2(1.0f, 1.0f), new Vector2(-60.0f, -145.01f), ToggleText);
 
@@ -379,10 +392,10 @@ namespace CUResprite
 			colors.pressedColor = new Color(0.8f, 0.8f, 0.8f);
 			modeToggleButton.colors = colors;
 
-			SetScreenColor(CURPlugin.configFrameIndex.Value);
-			SetFrameColor(CURPlugin.configScreenIndex.Value);
-			SetTextColor(CURPlugin.configTextIndex.Value, texts, instance);
-			SetImageColor(CURPlugin.configImageIndex.Value, images);
+			SetScreenColor(Math.Min(CURPlugin.configScreenIndex.Value, CURPlugin.screenIndexMax));
+			SetFrameColor(Math.Min(CURPlugin.configFrameIndex.Value, CURPlugin.frameIndexMax));
+			SetTextColor(Math.Min(CURPlugin.configTextIndex.Value, CURPlugin.textIndexMax));
+			SetImageColor(Math.Min(CURPlugin.configImageIndex.Value, CURPlugin.imageIndexMax));
 		}
 	}
 }
