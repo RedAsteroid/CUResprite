@@ -9,12 +9,13 @@ using BepInEx.Configuration;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using UnityEngine.Events;
 using TMPro;
 
 namespace CUResprite
 {
-	[BepInPlugin("moltenbasalt.curesprite", "Casualties Unknown Resprite", "1.1.0")]
+	[BepInPlugin("moltenbasalt.curesprite", "Casualties Unknown Resprite", "1.2.0")]
 	public class CURPlugin : BaseUnityPlugin
 	{
 		internal static ManualLogSource log = null!;
@@ -160,7 +161,17 @@ namespace CUResprite
 			image.sprite = LoadSprite(fileName);
 			image.SetNativeSize();
 
+			// keep these buttons out of the keyboard focus chain: space is the event system
+			// submit key, so a selected button would fire again on every jump
+			Navigation navigation = button.navigation;
+			navigation.mode = Navigation.Mode.None;
+			button.navigation = navigation;
+
 			button.onClick.AddListener(function);
+			button.onClick.AddListener(() =>
+			{
+				if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+			});
 
 			return element;
 		}
@@ -334,6 +345,34 @@ namespace CUResprite
 			CURPlugin.SwapImage(timeScreen.GetComponent<Image>(), "timeScreen." + index);
 		}
 
+		private static void Flatten(Image image)
+		{
+			if (image == null || image.sprite == null) return;
+
+			Sprite original = image.sprite;
+			Texture2D source = original.texture;
+
+			if (source == null || !source.isReadable) return;
+
+			Color32[] pixels = source.GetPixels32();
+
+			for (int i = 0; i < pixels.Length; i++)
+			{
+				pixels[i].r = 255;
+				pixels[i].g = 255;
+				pixels[i].b = 255;
+			}
+
+			Texture2D texture = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false);
+			texture.filterMode = source.filterMode;
+			texture.SetPixels32(pixels);
+			texture.Apply();
+
+			Vector2 pivot = new Vector2(original.pivot.x / original.rect.width, original.pivot.y / original.rect.height);
+
+			image.sprite = Sprite.Create(texture, original.rect, pivot, original.pixelsPerUnit, 0, SpriteMeshType.FullRect, original.border);
+		}
+
 		private static void Postfix(WoundView __instance)
 		{
 			instance = __instance;
@@ -378,13 +417,18 @@ namespace CUResprite
 			buttonImage = CURPlugin.AttachButton(computerFrame.transform, "button", new Vector2(1.0f, 1.0f), new Vector2(1.0f, 1.0f), new Vector2(-60.0f, -118.01f), ToggleImage);
 			buttonText = CURPlugin.AttachButton(computerFrame.transform, "button", new Vector2(1.0f, 1.0f), new Vector2(1.0f, 1.0f), new Vector2(-60.0f, -145.01f), ToggleText);
 
-			List<Image> statImages = computerStats.GetComponentsInChildren<Image>().Skip(1).Where(image => (image.name != "OvereatFill") && (image.name != "OverhydrateFill") && (image.name != "HemothoraxFill")).ToList();
+			List<Image> statImages = computerStats.GetComponentsInChildren<Image>(true).Skip(1).Where(image => (image.name != "OvereatFill") && (image.name != "OverhydrateFill") && (image.name != "HemothoraxFill")).ToList();
 			List<Image> limbImages = computerLimb.GetComponentsInChildren<Image>().Skip(1).ToList();
 			List<Image> skillImages = skillsFrame.GetComponentsInChildren<Image>().Skip(2).ToList();
 
 			images = statImages.Concat(limbImages).Concat(skillImages).ToArray();
 			texts = woundView.GetComponentsInChildren<TextMeshProUGUI>();
 			ecgImage = computerEcg.GetComponent<RawImage>();
+
+			// the opiate and toxin icons are coloured sprites, so the theme tint would only
+			// multiply. copy their alpha into a white sprite to get the plain theme colour.
+			Flatten(__instance.opiumBack);
+			Flatten(__instance.toxinBack);
 
 			ColorBlock colors = modeToggleButton.colors;
 			colors.normalColor = new Color(1.0f, 1.0f, 1.0f);

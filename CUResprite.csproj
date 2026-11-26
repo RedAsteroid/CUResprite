@@ -4,8 +4,16 @@
 	<TargetFramework>netstandard2.1</TargetFramework>
 	<Nullable>enable</Nullable>
 	<CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
-	<GamePath>/mnt/Games/SteamLibrary/steamapps/common/Casualties Unknown Demo</GamePath>
+	<SteamRoot Condition="'$(SteamRoot)' == '' and '$(MSBuildRuntimeType)' == 'Full'">$([MSBuild]::GetRegistryValue('HKEY_CURRENT_USER\Software\Valve\Steam', 'SteamPath'))</SteamRoot>
+	<GamePath Condition="'$(GamePath)' == '' and '$(SteamRoot)' != '' and Exists('$(SteamRoot)\steamapps\common\Casualties Unknown')">$(SteamRoot)\steamapps\common\Casualties Unknown</GamePath>
+	<GamePath Condition="'$(GamePath)' == ''">D:\Steam\steamapps\common\Casualties Unknown</GamePath>
 </PropertyGroup>
+
+<Target Name="ValidateGamePath" BeforeTargets="ResolveAssemblyReferences">
+	<Error Condition="!Exists('$(GamePath)/CasualtiesUnknown_Data/Managed/Assembly-CSharp.dll')" Text="Assembly-CSharp.dll was not found under GamePath. Check GamePath: $(GamePath)" />
+	<Error Condition="!Exists('$(GamePath)/CasualtiesUnknown_Data/Managed/Unity.TextMeshPro.dll')" Text="Unity.TextMeshPro.dll was not found under GamePath. Check GamePath: $(GamePath)" />
+</Target>
+
 <ItemGroup>
 	<PackageReference Include="BepInEx.Core" Version="5.4.21" />
 	<Reference Include="Assembly-CSharp">
