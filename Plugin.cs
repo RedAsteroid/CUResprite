@@ -15,7 +15,7 @@ using TMPro;
 
 namespace CUResprite
 {
-	[BepInPlugin("moltenbasalt.curesprite", "Casualties Unknown Resprite", "1.2.0")]
+	[BepInPlugin("moltenbasalt.curesprite", "Casualties Unknown Resprite", "1.2.1")]
 	public class CURPlugin : BaseUnityPlugin
 	{
 		internal static ManualLogSource log = null!;
@@ -287,6 +287,9 @@ namespace CUResprite
 		static RawImage ecgImage = null!;
 		static Image modeToggleImage = null!;
 
+		static List<Image> substanceImages = new List<Image>();
+		static readonly Dictionary<Texture2D, Sprite> flattened = new Dictionary<Texture2D, Sprite>();
+
 		private static void ToggleFrame()
 		{
 			CURPlugin.configFrameIndex.Value = (CURPlugin.configFrameIndex.Value + 1) % (CURPlugin.frameIndexMax + 1);
@@ -316,17 +319,24 @@ namespace CUResprite
 			Color color = CURPlugin.textColors[index];
 
 			instance.normalTextColor = color.linear;
-			foreach (TextMeshProUGUI text in texts) text.color = color.linear;
+			foreach (TextMeshProUGUI text in texts)
+			{
+				if (text == null) continue;
+
+				text.color = color.linear;
+			}
 		}
 
 		private static void SetImageColor(int index)
 		{
 			Color color = CURPlugin.imageColors[index];
 
-			ecgImage.color = color;
-			modeToggleImage.color = color;
+			if (ecgImage != null) ecgImage.color = color;
+			if (modeToggleImage != null) modeToggleImage.color = color;
 			foreach (Image image in images)
 			{
+				if (image == null) continue;
+
 				image.color = new Color(color.r, color.g, color.b, image.color.a);
 			}
 		}
@@ -345,32 +355,110 @@ namespace CUResprite
 			CURPlugin.SwapImage(timeScreen.GetComponent<Image>(), "timeScreen." + index);
 		}
 
+		// the opiate and toxin icons use sprites with colour baked in, so a plain tint would
+		// only multiply. they are driven again every frame because the panel rebuilds them.
+		private static List<Image> CollectSubstanceImages(WoundView view)
+		{
+			List<Image> found = new List<Image>();
+
+			if (view.radFill != null) found.Add(view.radFill.GetComponent<Image>());
+			if (view.opiumFill != null) found.Add(view.opiumFill.GetComponent<Image>());
+			if (view.toxinFill != null) found.Add(view.toxinFill.GetComponent<Image>());
+			if (view.opiumBack != null) found.Add(view.opiumBack);
+			if (view.toxinBack != null) found.Add(view.toxinBack);
+			if (view.cargoImage != null) found.Add(view.cargoImage);
+
+			foreach (Image image in view.GetComponentsInChildren<Image>(true))
+			{
+				if (IsSubstance(image)) found.Add(image);
+			}
+
+			found.RemoveAll(image => image == null);
+			substanceImages = found.Distinct().ToList();
+
+			return substanceImages;
+		}
+
+		internal static void ApplySubstanceTheme()
+		{
+			if (instance == null) return;
+
+			if (substanceImages.Count == 0 || substanceImages.Exists(image => image == null))
+			{
+				CollectSubstanceImages(instance);
+			}
+
+			if (substanceImages.Count == 0 || CURPlugin.imageColors.Count == 0) return;
+
+			Color color = CURPlugin.imageColors[Math.Min(CURPlugin.configImageIndex.Value, CURPlugin.imageIndexMax)];
+
+			foreach (Image image in substanceImages)
+			{
+				if (image == null) continue;
+				if (!IsSubstance(image)) continue;
+
+				Flatten(image);
+
+				float alpha = image.name.ToLowerInvariant().Contains("fill") ? 1f : image.color.a;
+				image.color = new Color(color.r, color.g, color.b, alpha);
+			}
+		}
+
+		private static bool IsSubstance(Image image)
+		{
+			return IsSubstanceName(image.name) || (image.sprite != null && IsSubstanceName(image.sprite.name));
+		}
+
+		private static bool IsSubstanceName(string name)
+		{
+			if (string.IsNullOrEmpty(name)) return false;
+
+			string lower = name.ToLowerInvariant();
+
+			return lower.Contains("opiate") || lower.Contains("opium") || lower.Contains("toxin") || lower.Contains("venom");
+		}
+
 		private static void Flatten(Image image)
 		{
 			if (image == null || image.sprite == null) return;
 
 			Sprite original = image.sprite;
+
+			if (original.name.StartsWith("flat_")) return;
+
 			Texture2D source = original.texture;
 
-			if (source == null || !source.isReadable) return;
+			if (source == null) return;
 
-			Color32[] pixels = source.GetPixels32();
+			Sprite flat;
 
-			for (int i = 0; i < pixels.Length; i++)
+			if (!flattened.TryGetValue(source, out flat))
 			{
-				pixels[i].r = 255;
-				pixels[i].g = 255;
-				pixels[i].b = 255;
+				if (!source.isReadable) return;
+
+				Color32[] pixels = source.GetPixels32();
+
+				for (int i = 0; i < pixels.Length; i++)
+				{
+					pixels[i].r = 255;
+					pixels[i].g = 255;
+					pixels[i].b = 255;
+				}
+
+				Texture2D texture = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false);
+				texture.filterMode = source.filterMode;
+				texture.SetPixels32(pixels);
+				texture.Apply();
+
+				Vector2 pivot = new Vector2(original.pivot.x / original.rect.width, original.pivot.y / original.rect.height);
+
+				flat = Sprite.Create(texture, original.rect, pivot, original.pixelsPerUnit, 0, SpriteMeshType.FullRect, original.border);
+				flat.name = "flat_" + source.name;
+
+				flattened[source] = flat;
 			}
 
-			Texture2D texture = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false);
-			texture.filterMode = source.filterMode;
-			texture.SetPixels32(pixels);
-			texture.Apply();
-
-			Vector2 pivot = new Vector2(original.pivot.x / original.rect.width, original.pivot.y / original.rect.height);
-
-			image.sprite = Sprite.Create(texture, original.rect, pivot, original.pixelsPerUnit, 0, SpriteMeshType.FullRect, original.border);
+			image.sprite = flat;
 		}
 
 		private static void Postfix(WoundView __instance)
@@ -421,14 +509,9 @@ namespace CUResprite
 			List<Image> limbImages = computerLimb.GetComponentsInChildren<Image>().Skip(1).ToList();
 			List<Image> skillImages = skillsFrame.GetComponentsInChildren<Image>().Skip(2).ToList();
 
-			images = statImages.Concat(limbImages).Concat(skillImages).ToArray();
+			images = statImages.Concat(limbImages).Concat(skillImages).Concat(CollectSubstanceImages(__instance)).Distinct().ToArray();
 			texts = woundView.GetComponentsInChildren<TextMeshProUGUI>();
 			ecgImage = computerEcg.GetComponent<RawImage>();
-
-			// the opiate and toxin icons are coloured sprites, so the theme tint would only
-			// multiply. copy their alpha into a white sprite to get the plain theme colour.
-			Flatten(__instance.opiumBack);
-			Flatten(__instance.toxinBack);
 
 			ColorBlock colors = modeToggleButton.colors;
 			colors.normalColor = new Color(1.0f, 1.0f, 1.0f);
@@ -440,6 +523,15 @@ namespace CUResprite
 			SetFrameColor(Math.Min(CURPlugin.configFrameIndex.Value, CURPlugin.frameIndexMax));
 			SetTextColor(Math.Min(CURPlugin.configTextIndex.Value, CURPlugin.textIndexMax));
 			SetImageColor(Math.Min(CURPlugin.configImageIndex.Value, CURPlugin.imageIndexMax));
+		}
+	}
+
+	[HarmonyPatch(typeof(WoundView), "UpdateView")]
+	public static class KeepSubstanceTheme
+	{
+		private static void Postfix()
+		{
+			CustomWoundView.ApplySubstanceTheme();
 		}
 	}
 }
